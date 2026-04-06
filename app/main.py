@@ -24,35 +24,45 @@ def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!")
 
-    # TODO: Uncomment the code below to pass the first stage
-    #
     server_socket = socket.create_server(("localhost", 4221), reuse_port=True)
-    client_socket, client_address = server_socket.accept() # wait for client
+    while True: 
+        client_socket, client_address = server_socket.accept() 
 
-    data = client_socket.recv(1024)
-    request = HTTPRequest(data)
+        data = client_socket.recv(1024)
+        if not data:
+            client_socket.close()
+            continue
 
-    # response = HTTPResponse(200) if request.path == "/" else HTTPResponse(404)
-    if request.path == "/":
-        response = b"HTTP/1.1 200 OK\r\n\r\n"
+        request = HTTPRequest(data)
 
-    # Route: /echo/{str} - reflect the path segment back as the response body
-    elif request.path.startswith("/echo/"):
-        body = request.path[len("/echo/") :]  # everything after "/echo/"
-        body_bytes = body.encode()
-        response = (
-            f"HTTP/1.1 200 OK\r\n"
-            f"Content-Type: text/plain\r\n"
-            f"Content-Length: {len(body_bytes)}\r\n"
-            f"\r\n"
-        ).encode() + body_bytes
+        # --- ROUTING LOGIC ---
 
-    else:
-        response = b"HTTP/1.1 404 Not Found\r\n\r\n"
+        # 1. Home Route
+        if request.path == "/":
+            response = b"HTTP/1.1 200 OK\r\n\r\n"
 
-    # Send the response back to the client
-    client_socket.sendall(response.__str__().encode())
-    client_socket.close()
+        # 2. Echo Route: reflect the path segment back
+        elif request.path.startswith("/echo/"):
+            content = request.path[len("/echo/"):] # Get text after /echo/
+            content_bytes = content.encode()
+            
+            # Build the headers as a string, then encode, then add the body bytes
+            headers = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: text/plain\r\n"
+                f"Content-Length: {len(content_bytes)}\r\n"
+                f"\r\n"
+            ).encode()
+            
+            response = headers + content_bytes
+
+        # 3. 404 Route
+        else:
+            response = b"HTTP/1.1 404 Not Found\r\n\r\n"
+
+        
+        client_socket.sendall(response)
+        client_socket.close()
 
 
 if __name__ == "__main__":
