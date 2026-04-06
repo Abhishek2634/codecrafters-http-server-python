@@ -28,11 +28,27 @@ def main():
     #
     server_socket = socket.create_server(("localhost", 4221), reuse_port=True)
     client_socket, client_address = server_socket.accept() # wait for client
-    
+
     data = client_socket.recv(1024)
     request = HTTPRequest(data)
 
-    response = HTTPResponse(200) if request.path == "/" else HTTPResponse(404)
+    # response = HTTPResponse(200) if request.path == "/" else HTTPResponse(404)
+    if request.path == "/":
+        response = b"HTTP/1.1 200 OK\r\n\r\n"
+
+    # Route: /echo/{str} - reflect the path segment back as the response body
+    elif request.path.startswith("/echo/"):
+        body = request.path[len("/echo/") :]  # everything after "/echo/"
+        body_bytes = body.encode()
+        response = (
+            f"HTTP/1.1 200 OK\r\n"
+            f"Content-Type: text/plain\r\n"
+            f"Content-Length: {len(body_bytes)}\r\n"
+            f"\r\n"
+        ).encode() + body_bytes
+
+    else:
+        response = b"HTTP/1.1 404 Not Found\r\n\r\n"
 
     # Send the response back to the client
     client_socket.sendall(response.__str__().encode())
