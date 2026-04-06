@@ -3,9 +3,21 @@ import socket  # noqa: F401
 
 class HTTPRequest:
     def __init__(self, data: bytes):
-        self.data = data.decode()
-        self.method, self.path, self.protocol = self.data.split('\r\n')[0].split()
-
+        self.raw_string = data.decode()
+        lines = self.raw_string.split('\r\n')
+        
+        # 1. Parse Request Line (Method, Path, Protocol)
+        self.method, self.path, self.protocol = lines[0].split()
+        
+        # 2. Parse Headers into a dictionary
+        self.headers = {}
+        for line in lines[1:]:
+            if line == "":  # Blank line signals end of headers
+                break
+            if ":" in line:
+                key, value = line.split(":", 1)
+                # Store keys as lowercase for case-insensitive lookup
+                self.headers[key.strip().lower()] = value.strip()
 
 class HTTPResponse:
     def __init__(self, status_code: int):
@@ -40,6 +52,19 @@ def main():
         # 1. Home Route
         if request.path == "/":
             response = b"HTTP/1.1 200 OK\r\n\r\n"
+
+         elif request.path == "/user-agent":
+            # Get the value from our header dictionary
+            user_agent_value = request.headers.get("user-agent", "")
+            body_bytes = user_agent_value.encode()
+            
+            headers = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: text/plain\r\n"
+                f"Content-Length: {len(body_bytes)}\r\n"
+                f"\r\n"
+            ).encode()
+            response = headers + body_bytes
 
         # 2. Echo Route: reflect the path segment back
         elif request.path.startswith("/echo/"):
