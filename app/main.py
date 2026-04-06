@@ -53,8 +53,8 @@ def main():
         if request.path == "/":
             response = b"HTTP/1.1 200 OK\r\n\r\n"
 
-         elif request.path == "/user-agent":
-            # Get the value from our header dictionary
+        elif request.path == "/user-agent":
+        # Get the value from our header dictionary
             user_agent_value = request.headers.get("user-agent", "")
             body_bytes = user_agent_value.encode()
             
@@ -78,7 +78,6 @@ def main():
                 f"Content-Length: {len(content_bytes)}\r\n"
                 f"\r\n"
             ).encode()
-            
             response = headers + content_bytes
 
         # 3. 404 Route
