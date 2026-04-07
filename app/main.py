@@ -1,4 +1,5 @@
 import socket  # noqa: F401
+import threading
 
 
 class HTTPRequest:
@@ -32,6 +33,25 @@ class HTTPResponse:
         return f"HTTP/1.1 {self.status_code} {STATUS_CODE_STRINGS[self.status_code]}{'\r\n'}{'\r\n'}"
 
 
+def handle_request(connection, address):
+    request = connection.recv(1024)
+    request_line = request.split(b"\r\n")[0]
+    target = request_line.split(b" ")[1]
+    headers = request.split(b"\r\n")[1:-1]
+
+    if target == b"/":
+        response = ok()
+    elif target.startswith(b"/user-agent"):
+        response = user_agent(headers)
+    elif target.startswith(b"/echo"):
+        response = echo(target)
+    else:
+        response = not_found()
+
+    connection.sendall(response)
+    connection.close()
+
+
 def main():
     # You can use print statements as follows for debugging, they'll be visible when running tests.
     print("Logs from your program will appear here!")
@@ -39,6 +59,7 @@ def main():
     server_socket = socket.create_server(("localhost", 4221), reuse_port=True)
     while True: 
         client_socket, client_address = server_socket.accept() 
+        threading.Thread(target=handle_request, args=(client_socket, client_address)).start()
 
         data = client_socket.recv(1024)
         if not data:
