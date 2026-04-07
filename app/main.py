@@ -33,23 +33,45 @@ class HTTPResponse:
         return f"HTTP/1.1 {self.status_code} {STATUS_CODE_STRINGS[self.status_code]}{'\r\n'}{'\r\n'}"
 
 
-def handle_request(connection, address):
-    request = connection.recv(1024)
-    request_line = request.split(b"\r\n")[0]
-    target = request_line.split(b" ")[1]
-    headers = request.split(b"\r\n")[1:-1]
+def handle_request(client_socket):
+    try:
+        data = client_socket.recv(1024)
+        if not data:
+            return
 
-    if target == b"/":
-        response = ok()
-    elif target.startswith(b"/user-agent"):
-        response = user_agent(headers)
-    elif target.startswith(b"/echo"):
-        response = echo(target)
-    else:
-        response = not_found()
+        request = HTTPRequest(data)
 
-    connection.sendall(response)
-    connection.close()
+        # --- ROUTING LOGIC ---
+        if request.path == "/":
+            response = b"HTTP/1.1 200 OK\r\n\r\n"
+        
+        elif request.path == "/user-agent":
+            user_agent = request.headers.get("user-agent", "")
+            body = user_agent.encode()
+            response = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: text/plain\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                f"\r\n"
+            ).encode() + body
+
+        elif request.path.startswith("/echo/"):
+            content = request.path[len("/echo/"):]
+            body = content.encode()
+            response = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"Content-Type: text/plain\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                f"\r\n"
+            ).encode() + body
+
+        else:
+            response = b"HTTP/1.1 404 Not Found\r\n\r\n"
+
+        client_socket.sendall(response)
+    finally:
+        # Always close the socket when the thread is done
+        client_socket.close()
 
 
 def main():
@@ -58,56 +80,15 @@ def main():
 
     server_socket = socket.create_server(("localhost", 4221), reuse_port=True)
     while True: 
+        # The main thread stops here until a new person connects
         client_socket, client_address = server_socket.accept() 
-        threading.Thread(target=handle_request, args=(client_socket, client_address)).start()
-
-        data = client_socket.recv(1024)
-        if not data:
-            client_socket.close()
-            continue
-
-        request = HTTPRequest(data)
-
-        # --- ROUTING LOGIC ---
-
-        # 1. Home Route
-        if request.path == "/":
-            response = b"HTTP/1.1 200 OK\r\n\r\n"
-
-        elif request.path == "/user-agent":
-        # Get the value from our header dictionary
-            user_agent_value = request.headers.get("user-agent", "")
-            body_bytes = user_agent_value.encode()
-            
-            headers = (
-                f"HTTP/1.1 200 OK\r\n"
-                f"Content-Type: text/plain\r\n"
-                f"Content-Length: {len(body_bytes)}\r\n"
-                f"\r\n"
-            ).encode()
-            response = headers + body_bytes
-
-        # 2. Echo Route: reflect the path segment back
-        elif request.path.startswith("/echo/"):
-            content = request.path[len("/echo/"):] # Get text after /echo/
-            content_bytes = content.encode()
-            
-            # Build the headers as a string, then encode, then add the body bytes
-            headers = (
-                f"HTTP/1.1 200 OK\r\n"
-                f"Content-Type: text/plain\r\n"
-                f"Content-Length: {len(content_bytes)}\r\n"
-                f"\r\n"
-            ).encode()
-            response = headers + content_bytes
-
-        # 3. 404 Route
-        else:
-            response = b"HTTP/1.1 404 Not Found\r\n\r\n"
-
         
-        client_socket.sendall(response)
-        client_socket.close()
+        # Create a new thread for this specific client
+        # Pass the 'client_socket' to the 'handle_request' function
+        new_thread = threading.Thread(target=handle_request, args=(client_socket,))
+        
+        # Start the thread (it runs 'handle_request' in the background)
+        new_thread.start()
 
 
 if __name__ == "__main__":
