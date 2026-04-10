@@ -2,6 +2,7 @@ import socket
 import threading
 import sys
 import os
+import gzip
 
 class HTTPRequest:
     def __init__(self, data: bytes):
@@ -71,7 +72,29 @@ def handle_request(client_socket, directory):
         elif request.path.startswith("/echo/"):
             content = request.path[len("/echo/"):]
             body = content.encode()
-            response = (f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {len(body)}\r\n\r\n").encode() + body
+            
+            # 1. Check if the client supports gzip
+            # We look for "gzip" in the "Accept-Encoding" header
+            accept_encoding = request.headers.get("accept-encoding", "")
+            supported_encodings = [e.strip() for e in accept_encoding.split(",")]
+            
+            encoding_header = ""
+            if "gzip" in supported_encodings:
+                encoding_header = "Content-Encoding: gzip\r\n"
+                # 2. Actually compress the body
+                body = gzip.compress(body)
+
+            # 3. Build the response
+            # Note: Content-Length must be the length of the body AFTER compression
+            headers = (
+                f"HTTP/1.1 200 OK\r\n"
+                f"{encoding_header}"
+                f"Content-Type: text/plain\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                f"\r\n"
+            ).encode()
+            
+            response = headers + body
 
         elif request.path == "/":
             response = b"HTTP/1.1 200 OK\r\n\r\n"
